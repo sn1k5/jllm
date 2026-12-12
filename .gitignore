@@ -1,0 +1,7 @@
+.vscode/
+private_doc/
+private_tests/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
