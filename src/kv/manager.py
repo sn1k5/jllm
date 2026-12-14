@@ -8,7 +8,7 @@ from torch import nn, _precompile
 from pagedattention import PagedStore
 # from ..pagedattention import PagedStore
 from .pool import BlockPool
-from .prefix import HashPrefixIndexer, NoopPrefixIndexer
+from .prefix import HashPrefixIndexer, NoopPrefixIndexer, RadixPrefixIndexer
 from .sequence import Sequence
 
 _PrefixBackend = Literal["none", "hash", "radix"]
@@ -16,8 +16,8 @@ _PrefixBackend = Literal["none", "hash", "radix"]
 def _make_indexer(backend: _PrefixBackend):
     if backend == "hash":
         return HashPrefixIndexer()
-    # TODO:
-    # elif backend == "radix":
+    elif backend == "radix":
+        return RadixPrefixIndexer()
     return NoopPrefixIndexer()
 
 class KVManager:
@@ -93,6 +93,7 @@ class KVManager:
         )
         if n_full > 0:
             self.indexer.publish(seq, n_full, self.pool)
+        self.indexer.release_seq(seq.seq_id)
 
         published = set(seq.block_table[:n_full]) if n_full > 0 else set()
         for bid in list(seq.block_table):

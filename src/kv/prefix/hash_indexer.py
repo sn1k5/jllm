@@ -47,3 +47,6 @@ class HashPrefixIndexer:
         if block.hash != -1 and self._hash_to_block_id.get(block.hash) == block_ids: # in case of hash collision
             del self._hash_to_block_id[block.hash]
 
+    def release_seq(self, seq_id: int) -> None:
+        return
+

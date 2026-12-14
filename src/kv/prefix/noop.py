@@ -16,3 +16,6 @@ class NoopPrefixIndexer:
 
     def invalidate(self, block_id: int, pool: BlockPool) -> None:
         return
+
+    def release_seq(self, seq_id: int) -> None:
+        return

@@ -1,5 +1,5 @@
-from .hash_index import HashPrefixIndexer
+from .hash_indexer import HashPrefixIndexer
 from .noop import NoopPrefixIndexer
-# from .radix_index import RadixPrefixIndex
+from .radix_indexer import RadixPrefixIndexer
 
-__all__ = ["HashPrefixIndexer", "NoopPrefixIndexer",]
+__all__ = ["HashPrefixIndexer", "NoopPrefixIndexer", "RadixPrefixIndexer"]
