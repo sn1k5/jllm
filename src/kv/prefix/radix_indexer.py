@@ -24,11 +24,11 @@ class RadixPrefixIndexer:
             hashes.append(prev_hash)
         return hashes
 
-    def _refresh_block_to_node(self, node: _RadixNode) -> None:
-        while node.parent is not None:
-            for block_id in node.value:
-                self._block_to_node[block_id] = node
-            node = node.parent
+    def _reindex_changed_nodes(self, returned_node: _RadixNode) -> None:
+        for changed_node in (returned_node, returned_node.parent):
+            if changed_node is not None and changed_node.parent is not None:
+                for block_id in changed_node.value:
+                    self._block_to_node[block_id] = changed_node
 
     def _remove_subtree(self, root: _RadixNode) -> None:
         stack = [root]
@@ -58,7 +58,7 @@ class RadixPrefixIndexer:
             blocks[block_id].reset(prev_hash, token_ids)
 
         pinned_node = self.tree.insert(block_hashes, block_ids)
-        self._refresh_block_to_node(pinned_node)
+        self._reindex_changed_nodes(pinned_node)
 
         # 同一个seq_id可能再次publish,换成新的pinned节点之前要把旧的交还
         prev_node = self._pinned_node_by_seq.pop(seq.seq_id, None)
@@ -74,30 +74,31 @@ class RadixPrefixIndexer:
         block_hashes = self._compute_block_hashes(seq, num_full)
         cached_block_ids, matched_node = self.tree.match_prefix(block_hashes)
         if matched_node is not self.tree.root:
-            self._refresh_block_to_node(matched_node)
+            self._reindex_changed_nodes(matched_node)
 
-        hit: list[int] = []
+        reusable_block_ids: list[int] = []
         blocks = pool.blocks
-        used_ids = pool.used_ids
-        cached_ids = pool.cached_ids
-        for i, block_id in enumerate(cached_block_ids):
-            if block_id < 0 or i >= num_full:
+        for i, block_id in enumerate(cached_block_ids[:num_full]):
+            if block_id < 0: # 无效/占位 id
                 break
             block = blocks[block_id]
-            if block.hash != block_hashes[i] or block.token_ids != seq.block_token_ids(i):
+            content_ok = ( # 以防块已被复用重写或哈希碰撞
+                    block.hash == block_hashes[i]
+                    and block.token_ids == seq.block_token_ids(i)
+            )
+            still_in_pool = block_id in pool.used_ids or block_id in pool.cached_ids
+            if not (content_ok and still_in_pool):
                 break
-            if block_id not in used_ids and block_id not in cached_ids:
-                break
-            hit.append(block_id)
-        return hit
+            reusable_block_ids.append(block_id)
+        return reusable_block_ids
 
-    def pin_match(self, seq: Sequence, num_blocks: int) -> None:
+    def pin_matched_prefix(self, seq: Sequence, num_blocks: int) -> None:
         if num_blocks <= 0:
             return
         block_hashes = self._compute_block_hashes(seq, num_blocks)
         _cached_block_ids, matched_node = self.tree.match_prefix(block_hashes)
         if matched_node is not self.tree.root:
-            self._refresh_block_to_node(matched_node)
+            self._reindex_changed_nodes(matched_node)
         prev_node = self._pinned_node_by_seq.pop(seq.seq_id, None)
         if prev_node is not None:
             self.tree.dec_ref(prev_node)
